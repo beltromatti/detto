@@ -3,17 +3,21 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 destination="${1:?Specify the output directory}"
-models="${2:-$root/.build/models}"
+models="${2:-$root/local/models}"
+build_options=(--package-path "$root" --cache-path "$root/.build/cache" -c release)
 identity="${DETTO_SIGNING_IDENTITY:--}"
 assembly="$(mktemp -d)"
 trap 'rm -rf "$assembly"' EXIT
 
+if [[ $# -lt 2 && ! -d "$models/parakeet-ultra-coreml" && -d "$root/.build/models/parakeet-ultra-coreml" ]]; then
+    models="$root/.build/models"
+fi
 if [[ ! -f "$models/parakeet-ultra-coreml/Encoder.mlmodelc/weights/weight.bin" ]]; then
     python3 "$root/Scripts/fetch-model.py" "$models"
 fi
 python3 "$root/Scripts/check-localizations.py"
-swift build --package-path "$root" -c release
-binary="$(swift build --package-path "$root" -c release --show-bin-path)/Detto"
+swift build "${build_options[@]}"
+binary="$(swift build "${build_options[@]}" --show-bin-path)/Detto"
 app="$assembly/Detto.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Models" "$assembly/Detto.iconset" "$destination"
 cp "$root/Scripts/Info.plist" "$app/Contents"

@@ -48,6 +48,8 @@ open "$PWD/dist/Detto.app"
 
 The build script downloads a pinned model revision, verifies its files and includes the model in the bundle. You can move Detto into Applications or build a disk image with `Scripts/build-dmg.sh "$PWD/dist/Detto.app" "$PWD/dist/Detto.dmg"`.
 
+The build keeps the model in `local/models/`, SwiftPM build files and dependency caches in `.build/`, and the app and disk image in `dist/` when you use the paths above. These directories are ignored by Git.
+
 For distribution, both scripts accept a `DETTO_SIGNING_IDENTITY` environment variable. The disk image script can submit, staple and validate the image through a configured `DETTO_NOTARY_PROFILE`. Supply signing and notarization credentials through your local signing environment. [Apple notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
 
 ## How the draft works
