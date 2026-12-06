@@ -69,16 +69,64 @@ actor Speech {
 
     func recognize(_ samples: [Float]) async throws -> ASRResult {
         let engine = try await manager()
+        let regions = SpeechSegments.ranges(in: samples)
+        if !regions.isEmpty {
+            do {
+                if let switched = try await recognizeLanguageSwitches(samples, in: regions, using: engine) {
+                    return switched
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A failed probe must not block the ordinary decoding path.
+            }
+        }
+        return try await Self.decode(samples, using: engine)
+    }
+
+    private static func decode(_ samples: [Float], using engine: AsrManager) async throws -> ASRResult {
         try Task.checkCancellation()
         var decoder = try TdtDecoderState()
-        return try await engine.transcribe(samples, decoderState: &decoder)
+        // A non-nil hint filters token scripts. Each window must remain independent of UI locale.
+        return try await engine.transcribe(samples, decoderState: &decoder, language: nil)
+    }
+
+    private func recognizeLanguageSwitches(
+        _ samples: [Float], in regions: [Range<Int>], using engine: AsrManager
+    ) async throws -> ASRResult? {
+        var segments: [(region: Range<Int>, result: ASRResult)] = []
+        for region in regions {
+            let result = try await Self.decode(Array(samples[region]), using: engine)
+            guard !result.text.isEmpty else { return nil }
+            segments.append((region, result))
+        }
+        let languages = Set(segments.compactMap { SpeechLanguages.confidentLanguage(in: $0.result.text) })
+        guard languages.count > 1 else { return nil }
+
+        let timings = segments.flatMap { region, result in
+            let offset = Double(region.lowerBound) / 16_000
+            return (result.tokenTimings ?? []).map {
+                TokenTiming(token: $0.token, tokenId: $0.tokenId, startTime: $0.startTime + offset,
+                            endTime: $0.endTime + offset, confidence: $0.confidence)
+            }
+        }
+        return ASRResult(text: segments.map { $0.result.text }.joined(separator: " "),
+                         confidence: segments.reduce(0) { $0 + $1.result.confidence } / Float(segments.count),
+                         duration: Double(samples.count) / 16_000,
+                         processingTime: segments.reduce(0) { $0 + $1.result.processingTime },
+                         tokenTimings: timings)
     }
 
     func transcribe(file: URL) async throws -> String {
+        let audioFile = try AVAudioFile(forReading: file)
+        if Double(audioFile.length) / audioFile.processingFormat.sampleRate <= 90 {
+            return try await transcribe(AudioConverter().resampleAudioFile(file))
+        }
         let engine = try await manager()
         var decoder = try TdtDecoderState()
-        return try await engine.transcribe(file, decoderState: &decoder).text
+        return try await engine.transcribe(file, decoderState: &decoder, language: nil).text
     }
+
 }
 
 struct CapturedAudio: Sendable {
@@ -99,7 +147,7 @@ struct CapturedAudio: Sendable {
 
 enum RecorderError: LocalizedError {
     case invalidInput
-    var errorDescription: String? { "Il microfono selezionato non è disponibile." }
+    var errorDescription: String? { L10n.tr("error.audioInput") }
 }
 
 @MainActor

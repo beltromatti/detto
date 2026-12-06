@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 enum Route: String, CaseIterable, Identifiable {
-    case dettatura = "Dettatura", contesto = "Contesto", dizionario = "Dizionario", cronologia = "Cronologia", impostazioni = "Impostazioni"
+    case dettatura = "dictation", contesto = "context", dizionario = "dictionary", cronologia = "history", impostazioni = "settings"
+    var title: String { L10n.tr("nav.\(rawValue)") }
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -44,7 +45,7 @@ struct WorkspaceView: View {
                     case .impostazioni: settings
                     }
                     if dictation.storeError {
-                        Label("Problema con l’archivio locale. Le modifiche potrebbero non essere salvate.", systemImage: "externaldrive.badge.exclamationmark")
+                        Label(L10n.tr("storage.error"), systemImage: "externaldrive.badge.exclamationmark")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -58,11 +59,12 @@ struct WorkspaceView: View {
         .padding(.top, 29)
         .background(Color(nsColor: .windowBackgroundColor))
         .tint(tint)
+        .environment(\.locale, L10n.locale)
         .sheet(isPresented: $addingRule) { RuleSheet(dictation: dictation) }
         .sheet(item: $correction) { CorrectionSheet(dictation: dictation, item: $0) }
         .sheet(item: $appBrief) { BriefSheet(dictation: dictation, destination: $0) }
-        .confirmationDialog("Eliminare tutte le dettature salvate?", isPresented: $clearHistory) {
-            Button("Elimina cronologia", role: .destructive) { dictation.clearHistory() }
+        .confirmationDialog(L10n.tr("history.deleteConfirmation"), isPresented: $clearHistory) {
+            Button(L10n.tr("history.delete"), role: .destructive) { dictation.clearHistory() }
         }
         .frame(minWidth: 760, minHeight: 535)
     }
@@ -79,7 +81,7 @@ struct WorkspaceView: View {
                 Button {
                     route = item
                 } label: {
-                    Label(item.rawValue, systemImage: item.symbol)
+                    Label(item.title, systemImage: item.symbol)
                         .labelStyle(.titleAndIcon)
                         .font(.system(size: 13, weight: item == route ? .semibold : .medium))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,7 +99,7 @@ struct WorkspaceView: View {
                 Circle().fill(dictation.ready ? .mint : (dictation.modelError == nil ? .yellow : .orange))
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
-                Text(dictation.ready ? "Offline · Pronto" : (dictation.modelError == nil ? "Avvio in corso" : "Modello da verificare"))
+                Text(dictation.ready ? L10n.tr("status.ready") : (dictation.modelError == nil ? L10n.tr("status.starting") : L10n.tr("status.modelError")))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -113,10 +115,10 @@ struct WorkspaceView: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Scrivi a voce")
+                    Text(L10n.tr("workspace.title"))
                         .font(.system(size: 36, weight: .semibold, design: .rounded))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Tieni premuto per dettare. Tocca una volta per iniziare a mani libere e ancora per terminare.")
+                    Text(L10n.tr("workspace.shortcutHint"))
                         .font(.system(size: 14)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 10)
@@ -127,33 +129,33 @@ struct WorkspaceView: View {
             }
             .padding(.vertical, 8)
             if let error = dictation.modelError {
-                settingRow("Modello locale", detail: error) { Button("Riprova") { dictation.preload() } }.card()
+                settingRow(L10n.tr("workspace.localModel"), detail: error) { Button(L10n.tr("action.retry")) { dictation.preload() } }.card()
             }
             if dictation.shortcutError {
-                settingRow("Scorciatoia occupata", detail: "Scegli una combinazione disponibile.") {
-                    Button("Impostazioni") { route = .impostazioni }
+                settingRow(L10n.tr("workspace.shortcutTaken"), detail: L10n.tr("workspace.shortcutTakenDetail")) {
+                    Button(L10n.tr("nav.settings")) { route = .impostazioni }
                 }.card()
             }
 
             if dictation.microphone != .authorized || !dictation.accessibility
                 || (dictation.shortcut == .function && !dictation.functionStatus && !dictation.functionSeen) {
                 VStack(alignment: .leading, spacing: 11) {
-                    Text("Configurazione").font(.headline)
+                    Text(L10n.tr("workspace.setup")).font(.headline)
                     if dictation.microphone != .authorized {
-                        settingRow("Microfono", detail: "Per registrare quando avvii la dettatura.") {
-                            Button(dictation.microphone == .notDetermined ? "Consenti" : "Apri impostazioni") {
+                        settingRow(L10n.tr("workspace.microphone"), detail: L10n.tr("workspace.microphoneDetail")) {
+                            Button(dictation.microphone == .notDetermined ? L10n.tr("action.allow") : L10n.tr("action.openSettings")) {
                                 dictation.allowMicrophone()
                             }.buttonStyle(.borderedProminent)
                         }
                     }
                     if !dictation.accessibility {
-                        settingRow("Accessibilità", detail: "Per inserire il testo nell’app che stai usando.") {
-                            Button("Apri impostazioni") { TextTarget.showPermission() }
+                        settingRow(L10n.tr("workspace.accessibility"), detail: L10n.tr("workspace.accessibilityDetail")) {
+                            Button(L10n.tr("action.openSettings")) { TextTarget.showPermission() }
                         }
                     }
                     if dictation.shortcut == .function && !dictation.functionStatus && !dictation.functionSeen {
-                        settingRow("Tasto Fn", detail: "Se Fn non risponde, abilita Monitoraggio input. ⌃⌥ Spazio è disponibile come alternativa.") {
-                            Button("Abilita Fn") { dictation.allowKeyboardMonitoring() }
+                        settingRow(L10n.tr("workspace.fn"), detail: L10n.tr("workspace.fnDetail")) {
+                            Button(L10n.tr("workspace.enableFn")) { dictation.allowKeyboardMonitoring() }
                         }
                     }
                 }
@@ -162,9 +164,9 @@ struct WorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    Text("Prova qui").font(.headline)
+                    Text(L10n.tr("workspace.tryHere")).font(.headline)
                     Spacer()
-                    Button(dictation.phase == .listening ? "Termina" : "Detta", systemImage: dictation.phase == .listening ? "stop.fill" : "mic") {
+                    Button(dictation.phase == .listening ? L10n.tr("action.stop") : L10n.tr("action.dictate"), systemImage: dictation.phase == .listening ? "stop.fill" : "mic") {
                         if dictation.phase != .listening { focusPractice = true }
                         dictation.togglePractice()
                     }
@@ -175,11 +177,11 @@ struct WorkspaceView: View {
                     .focused($focusPractice)
                     .font(.system(size: 14))
                     .scrollContentBackground(.hidden)
-                    .accessibilityLabel("Campo di prova")
+                    .accessibilityLabel(L10n.tr("workspace.practiceField"))
                     .frame(minHeight: 92)
                     .overlay(alignment: .topLeading) {
                         if dictation.practiceText.isEmpty {
-                            Text("Metti il cursore qui e parla. La bozza compare mentre detti.")
+                            Text(L10n.tr("workspace.practicePlaceholder"))
                                 .foregroundStyle(.secondary).font(.system(size: 14))
                                 .padding(.leading, 5).padding(.top, 1)
                                 .allowsHitTesting(false)
@@ -191,8 +193,8 @@ struct WorkspaceView: View {
 
             if dictation.phase.busy { PracticePreview(live: dictation.live) }
 
-            DisclosureGroup("Comandi vocali", isExpanded: $showVoiceCommands) {
-                Text("«Detto, appunti…» raccoglie i punti. «Scrivi un’email…» prepara una bozza. Per modificare un testo, selezionalo e di’ «Detto, riscrivi…».")
+            DisclosureGroup(L10n.tr("workspace.voiceCommands"), isExpanded: $showVoiceCommands) {
+                Text(L10n.tr("workspace.voiceCommandExamples"))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .padding(.top, 6)
@@ -204,10 +206,10 @@ struct WorkspaceView: View {
             if let item = dictation.last {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack {
-                        Text("Ultima dettatura").font(.headline)
+                        Text(L10n.tr("history.last")).font(.headline)
                         Spacer()
-                        Button("Correggi") { correction = item }
-                        Button("Copia", systemImage: "doc.on.doc") { dictation.copy(item.text) }
+                        Button(L10n.tr("action.correct")) { correction = item }
+                        Button(L10n.tr("action.copy"), systemImage: "doc.on.doc") { dictation.copy(item.text) }
                     }
                     Text(item.text).font(.system(size: 14)).foregroundStyle(.secondary)
                         .lineLimit(4).textSelection(.enabled)
@@ -221,32 +223,32 @@ struct WorkspaceView: View {
 
     private var context: some View {
         VStack(alignment: .leading, spacing: 16) {
-            pageTitle("Contesto", "Scegli cosa Detto deve ricordare quando organizza una bozza.") { EmptyView() }
+            pageTitle(L10n.tr("nav.context"), L10n.tr("context.intro")) { EmptyView() }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Come scrivi").font(.headline)
-                Text("Tono, progetti e convenzioni da usare in tutte le app.").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.tr("context.writing")).font(.headline)
+                Text(L10n.tr("context.writingDetail")).font(.caption).foregroundStyle(.secondary)
                 TextEditor(text: Binding(get: { dictation.personalBrief }, set: { dictation.personalBrief = String($0.prefix(600)) }))
                     .scrollContentBackground(.hidden).font(.system(size: 14))
-                    .accessibilityLabel("Preferenze personali")
+                    .accessibilityLabel(L10n.tr("context.preferences"))
                     .frame(minHeight: 84)
                     .overlay(alignment: .topLeading) {
                         if dictation.personalBrief.isEmpty {
-                            Text("Per esempio, «Uso il tu. Preferisco frasi brevi. Il progetto si chiama Aurora.»")
+                            Text(L10n.tr("context.example"))
                                 .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 5)
                                 .allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }
             }.card()
             VStack(alignment: .leading, spacing: 11) {
-                Text("Per app").font(.headline)
+                Text(L10n.tr("context.perApp")).font(.headline)
                 let apps = observedApplications
                 if apps.isEmpty {
-                    Text("Le app compaiono qui dopo la prima dettatura.")
+                    Text(L10n.tr("context.appsEmpty"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(apps, id: \.bundle) { item in
                     settingRow(item.name, detail: dictation.library.briefs?[item.bundle]) {
-                        Button(dictation.library.briefs?[item.bundle] == nil ? "Aggiungi" : "Modifica") {
+                        Button(dictation.library.briefs?[item.bundle] == nil ? L10n.tr("action.add") : L10n.tr("action.edit")) {
                             appBrief = AppBrief(id: item.bundle, name: item.name, text: dictation.library.briefs?[item.bundle] ?? "")
                         }
                     }
@@ -257,12 +259,12 @@ struct WorkspaceView: View {
 
     private var dictionary: some View {
         VStack(alignment: .leading, spacing: 16) {
-            pageTitle("Dizionario", "Insegna a Detto come scrivere i tuoi nomi, progetti e termini tecnici.") {
-                Button("Aggiungi", systemImage: "plus") { addingRule = true }.buttonStyle(.borderedProminent)
+            pageTitle(L10n.tr("nav.dictionary"), L10n.tr("dictionary.intro")) {
+                Button(L10n.tr("action.add"), systemImage: "plus") { addingRule = true }.buttonStyle(.borderedProminent)
             }
             if dictation.library.rules.isEmpty {
-                empty("Il dizionario è vuoto", icon: "character.book.closed",
-                      detail: "Aggiungi una parola o correggi una dettatura per imparare la grafia.")
+                empty(L10n.tr("dictionary.empty"), icon: "character.book.closed",
+                      detail: L10n.tr("dictionary.emptyDetail"))
             }
             ForEach(dictation.library.rules) { rule in
                 HStack {
@@ -272,9 +274,9 @@ struct WorkspaceView: View {
                             .foregroundStyle(.secondary).font(.caption)
                     }
                     Spacer()
-                    Button("Rimuovi", systemImage: "trash", role: .destructive) { dictation.removeRule(rule.id) }
+                    Button(L10n.tr("action.remove"), systemImage: "trash", role: .destructive) { dictation.removeRule(rule.id) }
                         .labelStyle(.iconOnly)
-                        .help("Rimuovi la regola")
+                        .help(L10n.tr("dictionary.removeRule"))
                 }
                 .card()
             }
@@ -283,12 +285,12 @@ struct WorkspaceView: View {
 
     private var history: some View {
         VStack(alignment: .leading, spacing: 16) {
-            pageTitle("Cronologia", dictation.keepHistory ? "Le ultime 60 dettature restano su questo Mac." : "Il salvataggio delle nuove dettature è disattivato.") {
-                if !dictation.library.history.isEmpty { Button("Svuota") { clearHistory = true } }
+            pageTitle(L10n.tr("nav.history"), dictation.keepHistory ? L10n.tr("history.retention") : L10n.tr("history.disabled")) {
+                if !dictation.library.history.isEmpty { Button(L10n.tr("history.clear")) { clearHistory = true } }
             }
             if dictation.library.history.isEmpty {
-                empty("Nessuna dettatura salvata", icon: "clock.arrow.circlepath",
-                      detail: "Le dettature salvate possono essere copiate e corrette da qui.")
+                empty(L10n.tr("history.empty"), icon: "clock.arrow.circlepath",
+                      detail: L10n.tr("history.emptyDetail"))
             }
             ForEach(dictation.library.history) { item in
                 VStack(alignment: .leading, spacing: 7) {
@@ -297,9 +299,9 @@ struct WorkspaceView: View {
                         Text(item.created, format: .dateTime.day().month().hour().minute())
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Correggi") { correction = item }
-                        Button("Copia", systemImage: "doc.on.doc") { dictation.copy(item.text) }
-                            .labelStyle(.iconOnly).help("Copia dettatura")
+                        Button(L10n.tr("action.correct")) { correction = item }
+                        Button(L10n.tr("action.copy"), systemImage: "doc.on.doc") { dictation.copy(item.text) }
+                            .labelStyle(.iconOnly).help(L10n.tr("history.copy"))
                     }
                     Text(item.text).lineLimit(5).textSelection(.enabled)
                 }
@@ -310,78 +312,78 @@ struct WorkspaceView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 17) {
-            pageTitle("Impostazioni", "") { EmptyView() }
+            pageTitle(L10n.tr("nav.settings"), "") { EmptyView() }
             VStack(alignment: .leading, spacing: 13) {
-                settingRow("Scorciatoia globale", detail: "Tieni premuto o tocca per avviare e fermare. Esc annulla.") {
-                    Picker("Scorciatoia", selection: Binding(get: { dictation.shortcut }, set: { value, _ in dictation.makeShortcut(value) })) {
+                settingRow(L10n.tr("settings.globalShortcut"), detail: L10n.tr("settings.shortcutDetail")) {
+                    Picker(L10n.tr("settings.shortcut"), selection: Binding(get: { dictation.shortcut }, set: { value, _ in dictation.makeShortcut(value) })) {
                         ForEach(Shortcut.allCases) { Text($0.title).tag($0) }
                     }.labelsHidden().frame(width: 145)
                 }
                 if dictation.shortcutError {
-                    Text("Scorciatoia già in uso o riservata da macOS.").font(.caption).foregroundStyle(.orange)
+                    Text(L10n.tr("settings.shortcutError")).font(.caption).foregroundStyle(.orange)
                 }
                 if dictation.shortcut == .function {
-                    Text("Se macOS apre Emoji o cambia tastiera, imposta il tasto Globo su «Nessuna azione» in Tastiera.")
+                    Text(L10n.tr("settings.globeHint"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
-                settingRow("Bozza vicino al cursore", detail: "Usa il bordo inferiore se l’app non indica la posizione.") {
-                    Toggle("Bozza vicino al cursore", isOn: $dictation.nearCaret).labelsHidden().toggleStyle(.switch)
+                settingRow(L10n.tr("settings.nearCaret"), detail: L10n.tr("settings.nearCaretDetail")) {
+                    Toggle(L10n.tr("settings.nearCaret"), isOn: $dictation.nearCaret).labelsHidden().toggleStyle(.switch)
                 }
                 Divider()
-                settingRow("Inserimento automatico", detail: "Se cambi campo, il testo resta pronto da copiare.") {
-                    Toggle("Inserimento automatico", isOn: $dictation.automaticPaste).labelsHidden().toggleStyle(.switch)
+                settingRow(L10n.tr("settings.autoPaste"), detail: L10n.tr("settings.autoPasteDetail")) {
+                    Toggle(L10n.tr("settings.autoPaste"), isOn: $dictation.automaticPaste).labelsHidden().toggleStyle(.switch)
                 }
                 Divider()
-                settingRow("Apri al login") {
-                    Toggle("Apri al login", isOn: Binding(get: { dictation.loginEnabled }, set: { value, _ in dictation.setLogin(value) }))
+                settingRow(L10n.tr("settings.login")) {
+                    Toggle(L10n.tr("settings.login"), isOn: Binding(get: { dictation.loginEnabled }, set: { value, _ in dictation.setLogin(value) }))
                         .labelsHidden().toggleStyle(.switch)
                 }
                 if let error = dictation.loginError { Text(error).font(.caption).foregroundStyle(.secondary) }
             }
             .card()
             VStack(alignment: .leading, spacing: 13) {
-                settingRow("Stile predefinito", detail: "Automatico sceglie lo stile in base all’app.") {
-                    Picker("Stile", selection: $dictation.defaultStyle) {
+                settingRow(L10n.tr("settings.defaultStyle"), detail: L10n.tr("settings.defaultStyleDetail")) {
+                    Picker(L10n.tr("settings.style"), selection: $dictation.defaultStyle) {
                         ForEach(WritingStyle.allCases) { Text($0.title).tag($0) }
                     }.labelsHidden().frame(width: 145)
                 }
                 let applications = observedApplications
                 if !applications.isEmpty {
                     Divider()
-                    Text("Per app").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(L10n.tr("context.perApp")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     ForEach(applications, id: \.bundle) { item in
                         settingRow(item.name) {
-                            Picker("Stile per \(item.name)", selection: Binding(
+                            Picker(L10n.tr("settings.styleForApp", item.name), selection: Binding(
                                 get: { dictation.library.styles[item.bundle] ?? .automatico },
                                 set: { dictation.setStyle($0, for: item.bundle) }
                             )) {
-                                Text("Predefinito").tag(WritingStyle.automatico)
+                                Text(L10n.tr("settings.inheritedStyle")).tag(WritingStyle.automatico)
                                 ForEach(WritingStyle.allCases.filter { $0 != .automatico }) { Text($0.title).tag($0) }
                             }.labelsHidden().frame(width: 145)
                         }
                     }
                 }
                 Divider()
-                settingRow("Rifinitura intelligente", detail: dictation.editor.available
-                           ? "Apple Intelligence rivede le esitazioni, in locale."
-                           : "Richiede Apple Intelligence attivo. La pulizia di base è disponibile.") {
-                    Toggle("Rifinitura intelligente", isOn: $dictation.useLocalEditor).labelsHidden().toggleStyle(.switch)
+                settingRow(L10n.tr("settings.refinement"), detail: dictation.editor.available
+                           ? L10n.tr("settings.refinementDetail")
+                           : L10n.tr("settings.refinementUnavailable")) {
+                    Toggle(L10n.tr("settings.refinement"), isOn: $dictation.useLocalEditor).labelsHidden().toggleStyle(.switch)
                         .disabled(!dictation.editor.available)
                 }
                 Divider()
-                settingRow("Conserva cronologia", detail: "Mantiene le ultime 60 dettature su questo Mac.") {
-                    Toggle("Conserva cronologia", isOn: $dictation.keepHistory).labelsHidden().toggleStyle(.switch)
+                settingRow(L10n.tr("settings.keepHistory"), detail: L10n.tr("settings.keepHistoryDetail")) {
+                    Toggle(L10n.tr("settings.keepHistory"), isOn: $dictation.keepHistory).labelsHidden().toggleStyle(.switch)
                 }
             }
             .card()
             VStack(alignment: .leading, spacing: 10) {
-                settingRow("Formattazione a voce", detail: "Di’ «comando a capo», «comando nuovo paragrafo» o «comando punto elenco».") { EmptyView() }
+                settingRow(L10n.tr("settings.voiceFormatting"), detail: L10n.tr("settings.voiceFormattingDetail")) { EmptyView() }
                 Divider()
-                settingRow("Motore", detail: "Parakeet Ultra · 25 lingue · Core ML") { EmptyView() }
+                settingRow(L10n.tr("settings.engine"), detail: L10n.tr("settings.engineDetail")) { EmptyView() }
                 Divider()
-                settingRow("Permessi", detail: dictation.accessibility ? "Accessibilità attiva" : "Accessibilità da consentire") {
-                    Button("Accessibilità") { TextTarget.showPermission() }
+                settingRow(L10n.tr("settings.permissions"), detail: dictation.accessibility ? L10n.tr("settings.accessibilityOn") : L10n.tr("settings.accessibilityOff")) {
+                    Button(L10n.tr("workspace.accessibility")) { TextTarget.showPermission() }
                 }
             }
             .card()
@@ -451,9 +453,9 @@ private struct PracticePreview: View {
     var body: some View {
         if !live.text.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Bozza dal vivo").font(.caption.weight(.semibold)).foregroundStyle(.teal)
+                Text(L10n.tr("live.draft")).font(.caption.weight(.semibold)).foregroundStyle(.teal)
                 Text(live.text).font(.system(size: 14))
-                    .accessibilityLabel("Anteprima").accessibilityValue(live.text)
+                    .accessibilityLabel(L10n.tr("live.preview")).accessibilityValue(live.text)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
@@ -481,12 +483,12 @@ private struct BriefSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("Contesto per \(destination.name)").font(.title2.weight(.semibold))
-            TextEditor(text: $text).font(.body).accessibilityLabel("Istruzioni per l’app").frame(height: 110).card()
+            Text(L10n.tr("context.appTitle", destination.name)).font(.title2.weight(.semibold))
+            TextEditor(text: $text).font(.body).accessibilityLabel(L10n.tr("context.appInstructions")).frame(height: 110).card()
             HStack {
                 Spacer()
-                Button("Annulla") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Salva") {
+                Button(L10n.tr("action.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("action.save")) {
                     dictation.setBrief(text, for: destination.id)
                     dismiss()
                 }.keyboardShortcut(.defaultAction)
@@ -524,14 +526,14 @@ private struct RuleSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("Aggiungi al dizionario").font(.title2.weight(.semibold))
-            TextField("Come vuoi che sia scritto", text: $written)
-            TextField("Come viene trascritto oggi (facoltativo)", text: $heard)
-            Text("Per correggere «alfa beta» in «AlphaBeta», inserisci entrambe le forme.").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.tr("dictionary.add")).font(.title2.weight(.semibold))
+            TextField(L10n.tr("dictionary.written"), text: $written)
+            TextField(L10n.tr("dictionary.heard"), text: $heard)
+            Text(L10n.tr("dictionary.example")).font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Annulla") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Salva") {
+                Button(L10n.tr("action.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("action.save")) {
                     dictation.addRule(DictionaryRule(heard: TextEditing.trim(heard).isEmpty ? written : heard, written: written))
                     dismiss()
                 }
@@ -566,15 +568,15 @@ private struct CorrectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("Correggi dettatura").font(.title2.weight(.semibold))
-            TextEditor(text: $text).font(.body).accessibilityLabel("Testo corretto").frame(height: 110).card()
-            DisclosureGroup("Trascrizione originale", isExpanded: $original) {
+            Text(L10n.tr("correction.title")).font(.title2.weight(.semibold))
+            TextEditor(text: $text).font(.body).accessibilityLabel(L10n.tr("correction.text")).frame(height: 110).card()
+            DisclosureGroup(L10n.tr("correction.original"), isExpanded: $original) {
                 ScrollView { Text(item.original).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }.frame(maxHeight: 110)
             }
             if !candidates.isEmpty {
-                Toggle("Impara le sostituzioni", isOn: $learn).disabled(dictation.storeError)
+                Toggle(L10n.tr("correction.learn"), isOn: $learn).disabled(dictation.storeError)
                 if learn && !dictation.storeError {
-                    if !item.bundle.isEmpty { Toggle("Usale in tutte le app", isOn: $global) }
+                    if !item.bundle.isEmpty { Toggle(L10n.tr("correction.global"), isOn: $global) }
                     Text(candidates.map { "\($0.heard) → \($0.written)" }.joined(separator: "  ·  "))
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(4)
@@ -582,8 +584,8 @@ private struct CorrectionSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Annulla") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Salva e copia") {
+                Button(L10n.tr("action.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("correction.saveCopy")) {
                     let result = TextEditing.trim(text)
                     dictation.revise(item, as: result, rules: learn ? candidates : [])
                     dictation.copy(result)

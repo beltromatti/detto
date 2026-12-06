@@ -26,7 +26,7 @@ private final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Detto")
         item.button?.image?.isTemplate = true
-        item.button?.toolTip = "Detto · Dettatura locale"
+        item.button?.toolTip = L10n.tr("menu.tooltip")
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -63,19 +63,19 @@ private final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate
         let root = NSMenu()
         let application = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Chiudi Detto", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L10n.tr("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         application.submenu = appMenu
         root.addItem(application)
         let edit = NSMenuItem()
-        let editMenu = NSMenu(title: "Modifica")
-        editMenu.addItem(withTitle: "Annulla", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Ripeti", action: Selector(("redo:")), keyEquivalent: "Z")
+        let editMenu = NSMenu(title: L10n.tr("action.edit"))
+        editMenu.addItem(withTitle: L10n.tr("menu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: L10n.tr("menu.redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Taglia", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copia", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Incolla", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Seleziona tutto", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L10n.tr("menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L10n.tr("action.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L10n.tr("menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L10n.tr("menu.selectAll"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.submenu = editMenu
         root.addItem(edit)
         NSApp.mainMenu = root
@@ -90,15 +90,15 @@ private final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let state = dictation.ready ? "Offline · Pronto" : (dictation.modelError == nil ? "Avvio del modello…" : "Modello non disponibile")
+        let state = dictation.ready ? L10n.tr("status.ready") : (dictation.modelError == nil ? L10n.tr("status.loadingModel") : L10n.tr("status.modelUnavailable"))
         menu.addItem(withTitle: state, action: nil, keyEquivalent: "")
-        let start = add(dictation.phase == .listening ? "Termina dettatura" : "Avvia dettatura", #selector(record), to: menu)
+        let start = add(dictation.phase == .listening ? L10n.tr("menu.stop") : L10n.tr("menu.start"), #selector(record), to: menu)
         start.isEnabled = dictation.phase != .transcribing && dictation.phase != .refining
-        if let _ = dictation.last { _ = add("Copia ultima dettatura", #selector(copyLast), to: menu) }
-        if dictation.phase.busy { _ = add("Annulla dettatura", #selector(cancel), to: menu) }
+        if let _ = dictation.last { _ = add(L10n.tr("menu.copyLast"), #selector(copyLast), to: menu) }
+        if dictation.phase.busy { _ = add(L10n.tr("menu.cancel"), #selector(cancel), to: menu) }
         menu.addItem(.separator())
-        _ = add("Apri Detto", #selector(showWorkspace), to: menu)
-        _ = menu.addItem(withTitle: "Chiudi Detto", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        _ = add(L10n.tr("menu.open"), #selector(showWorkspace), to: menu)
+        _ = menu.addItem(withTitle: L10n.tr("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
@@ -163,7 +163,7 @@ private final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate
         guard let screen = displayScreen else { return }
         let bounds = screen.visibleFrame.insetBy(dx: 10, dy: 8)
         let wideNotice: Bool
-        if case let .notice(message) = displayedPhase { wideNotice = message.count > 23 }
+        if case let .notice(message) = displayedPhase { wideNotice = message.title.count > 23 }
         else { wideNotice = false }
         let width: CGFloat = expanded ? 438 : (wideNotice ? 276 : 224)
         let height: CGFloat = expanded ? 112 : 55
@@ -233,6 +233,10 @@ private func runUtility(_ arguments: [String]) -> Never {
                     let result = await editor.compose(draft, rules: [], within: .seconds(5))
                     print(draft.intent.title + String(format: " %.2fs", Date().timeIntervalSince(started)) + " | " + (result ?? "(bozza immediata) " + draft.fallback) + "\n")
                 }
+            case "--locale-check":
+                try expect(L10n.resourceBundle(for: L10n.language, in: .main) != nil, "localization resources are bundled")
+                print([L10n.language, L10n.tr("workspace.title"), L10n.tr("menu.start"),
+                       L10n.tr("context.appTitle", "TextEdit")].joined(separator: "\t"))
             case "--self-check":
                 try selfCheck()
             default:
@@ -307,11 +311,28 @@ private func selfCheck() throws {
     try expect(audio.hasSpeech, "paused recording still contains speech")
     let silent = CapturedAudio(samples: Array(repeating: 0, count: 16_000), voicedFrames: 0, voicedRange: nil)
     try expect(!silent.hasSpeech, "manually stopped silent recording has no transcript")
-    print("29 regression checks passed.")
+    try expect(L10n.resolve(preferred: "it-CH", available: ["en", "it"]) == "it", "Italian regional fallback")
+    try expect(L10n.resolve(preferred: "en-GB", available: ["it", "en"]) == "en", "English regional fallback")
+    try expect(L10n.resolve(preferred: "fr-FR", available: ["it", "en"]) == "en", "unsupported system language")
+    try expect(L10n.resolve(preferred: "zh-Hant-HK", available: ["en", "zh-Hant"]) == "zh-Hant", "future script localizations")
+    try expect(TextEditing.normalize("First line, command new line second line.", style: .naturale, rules: []) == "First line,\nsecond line.", "English spoken formatting")
+    let englishMail = SpeechDraft.make("Draft an email to Luca, tell him that the report is ready.", style: .naturale, rules: [])
+    try expect(englishMail.intent == .email && englishMail.fallback == "Hi Luca,\n\nThe report is ready.", "English email intent")
+    try expect(SpeechDraft.make("Detto, notes. First, call Luca.", style: .naturale, rules: []).intent == .notes, "English notes intent")
+    let bilingual = "Il treno parte domani mattina dalla stazione. Please bring the signed copy of the contract."
+    try expect(SpeechLanguages.confidentLanguages(in: bilingual) == [.italian, .english], "detect clear text language switches")
+    try expect(!SpeechLanguages.preservesSwitches(from: bilingual, to: "Il treno parte domani dalla stazione. Porta una copia del contratto."), "avoid silently translating mixed dictation")
+    let separatedSpeech = [Float](repeating: 0.02, count: 32_000)
+        + [Float](repeating: 0, count: 9_600) + [Float](repeating: 0.02, count: 32_000)
+    try expect(SpeechSegments.ranges(in: separatedSpeech) == [0..<36_800, 36_800..<73_600], "new context at a spoken phrase boundary")
+    let briefPause = [Float](repeating: 0.02, count: 32_000)
+        + [Float](repeating: 0, count: 3_200) + [Float](repeating: 0.02, count: 32_000)
+    try expect(SpeechSegments.ranges(in: briefPause).isEmpty, "short pauses keep acoustic context")
+    print("40 regression checks passed.")
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-if let command = arguments.first, ["--benchmark", "--self-check", "--live-check", "--compose-check"].contains(command) {
+if let command = arguments.first, ["--benchmark", "--self-check", "--live-check", "--compose-check", "--locale-check"].contains(command) {
     runUtility(arguments)
 }
 let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL

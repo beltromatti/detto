@@ -5,11 +5,11 @@ struct SpeechDraft: Equatable, Sendable {
         case dictation, message, email, notes, rewrite
         var title: String {
             switch self {
-            case .dictation: "Dettatura"
-            case .message: "Messaggio"
-            case .email: "Email"
-            case .notes: "Appunti"
-            case .rewrite: "Riscrittura"
+            case .dictation: L10n.tr("nav.dictation")
+            case .message: L10n.tr("intent.message")
+            case .email: L10n.tr("intent.email")
+            case .notes: L10n.tr("intent.notes")
+            case .rewrite: L10n.tr("intent.rewrite")
             }
         }
 
@@ -42,12 +42,14 @@ struct SpeechDraft: Equatable, Sendable {
 
         let natural = SpeechEditing.repair(cleaned)
         let markers: [(Intent, String, Bool)] = [
-            (.rewrite, #"^detto[,.:]?\s+(?:riscrivi|riformula)\b[\s,:.]*"#, true),
-            (.notes, #"^detto[,.:]?\s+(?:appunti|in elenco|prendi nota)\b[\s,:.]*"#, true),
+            (.rewrite, #"^detto[,.:]?\s+(?:riscrivi|riformula|rewrite|rephrase)\b[\s,:.]*"#, true),
+            (.notes, #"^detto[,.:]?\s+(?:appunti|in elenco|prendi nota|notes|take notes)\b[\s,:.]*"#, true),
             (.email, #"^detto[,.:]?\s+(?:mail|email)\b[\s,:.]*"#, true),
-            (.message, #"^detto[,.:]?\s+(?:messaggio|scrivi)\b[\s,:.]*"#, true),
+            (.message, #"^detto[,.:]?\s+(?:messaggio|scrivi|message)\b[\s,:.]*"#, true),
             (.email, #"^(?:(?:mi\s+)?(?:scrivi|prepara|componi)\s+(?:un(?:a)?\s+|un['’]|l['’])(?:email|e-mail|mail))\b"#, false),
-            (.message, #"^(?:(?:mi\s+)?(?:scrivi|prepara|componi)\s+un\s+messaggio)\b"#, false)
+            (.message, #"^(?:(?:mi\s+)?(?:scrivi|prepara|componi)\s+un\s+messaggio)\b"#, false),
+            (.email, #"^(?:please\s+)?(?:draft|write|compose)\s+an?\s+(?:email|e-mail)\b"#, false),
+            (.message, #"^(?:please\s+)?(?:draft|write|compose)\s+a\s+message\b"#, false)
         ]
 
         for (intent, pattern, remove) in markers {
@@ -76,7 +78,7 @@ struct SpeechDraft: Equatable, Sendable {
         let placeholders = candidate.range(of: #"(?i)\[(?:nome|firma|your name|signature)[^\]]*\]"#, options: .regularExpression)
         guard placeholders == nil else { return false }
         if intent == .rewrite && candidate == TextEditing.trim(source) { return false }
-        if intent == .rewrite && evidence.range(of: #"(?i)breve|accorci|concis|sinteti"#, options: .regularExpression) != nil,
+        if intent == .rewrite && evidence.range(of: #"(?i)breve|accorci|concis|sinteti|shorter|shorten|brief"#, options: .regularExpression) != nil,
            candidate.count > source.count - min(20, max(4, source.count / 9)) { return false }
         if (intent == .email || intent == .message) &&
             TextEditing.words(candidate).count > max(36, TextEditing.words(fallback).count + 12) { return false }
@@ -86,10 +88,11 @@ struct SpeechDraft: Equatable, Sendable {
         }
         let mustKeep = TextEditing.numericAnchors(source)
         let outputAnchors = TextEditing.numericAnchors(candidate)
-        let permitsNewFormat = intent == .rewrite && evidence.localizedCaseInsensitiveContains("traduc")
+        let permitsNewFormat = intent == .rewrite && evidence.range(of: #"(?i)\b(?:traduc\w*|translat\w*)\b"#, options: .regularExpression) != nil
         guard mustKeep.allSatisfy(outputAnchors.contains), outputAnchors.allSatisfy(mustKeep.contains),
               protected.allSatisfy({ candidate.contains($0) }) else { return false }
         if permitsNewFormat { return true }
+        guard SpeechLanguages.preservesSwitches(from: source, to: candidate) else { return false }
         if intent == .email || intent == .message || intent == .notes {
             let structuralWords: Set<String> = ["primo", "secondo", "terzo", "quarto", "quinto", "first", "second",
                                                        "third", "fourth", "fifth", "poi", "infine", "punto"]
@@ -152,26 +155,27 @@ enum SpeechEditing {
     }
 
     static func message(_ original: String, intent: SpeechDraft.Intent) -> String {
-        let header = #"(?i)^(?:(?:mi\s+)?(?:scrivi|prepara|componi)\s+(?:(?:un(?:a)?\s+|un['’]|l['’])(?:email|e-mail|mail|messaggio))\s+)?"#
+        let header = #"(?i)^(?:(?:mi\s+)?(?:scrivi|prepara|componi)\s+(?:un(?:a)?\s+|un['’]|l['’])(?:email|e-mail|mail|messaggio)\s+|(?:please\s+)?(?:draft|write|compose)\s+an?\s+(?:email|e-mail|message)\s+)"#
         let body = TextEditing.trim(original.replacingOccurrences(of: header, with: "", options: .regularExpression))
         guard let separator = body.firstIndex(where: { ",:.".contains($0) }) else { return body }
         let recipientPart = String(body[..<separator])
         var message = TextEditing.trim(String(body[body.index(after: separator)...]))
         guard !message.isEmpty else { return body }
 
-        let recipient = recipientPart.replacingOccurrences(of: #"(?i)^(?:a|per)\s+"#, with: "", options: .regularExpression)
+        let englishRecipient = recipientPart.range(of: #"(?i)^(?:to|for)\s+"#, options: .regularExpression) != nil
+        let recipient = recipientPart.replacingOccurrences(of: #"(?i)^(?:a|per|to|for)\s+"#, with: "", options: .regularExpression)
         guard recipient != recipientPart, (1...3).contains(TextEditing.words(recipient).count),
               !recipient.contains(where: \.isNumber) else { return body }
-        message = message.replacingOccurrences(of: #"(?i)^(?:digli|dille|di'|scrivigli|scrivile|diciamo|fammi dire)\s+che\s+"#,
+        message = message.replacingOccurrences(of: #"(?i)^(?:(?:digli|dille|di'|scrivigli|scrivile|diciamo|fammi dire)\s+che|tell (?:them|him|her) that|say that)\s+"#,
                                                with: "", options: .regularExpression)
         message = message.replacingOccurrences(of: #"(?i)[,;.]\s*chiedi(?:gli|le)\s+se\s+per\s+(?:lui|lei)\s+va\s+bene[.!]?$"#,
                                                with: ". Per te va bene?", options: .regularExpression)
-        let greeting = "Ciao " + recipient + ","
+        let greeting = (englishRecipient ? "Hi " : "Ciao ") + recipient + ","
         return greeting + (intent == .email ? "\n\n" : " ") + repair(message)
     }
 
     static func shortenSelection(_ selection: String, instruction: String) -> String? {
-        guard instruction.range(of: #"(?i)breve|accorci|concis|sinteti"#, options: .regularExpression) != nil else { return nil }
+        guard instruction.range(of: #"(?i)breve|accorci|concis|sinteti|shorter|shorten|brief"#, options: .regularExpression) != nil else { return nil }
         let rendered = selection.replacingOccurrences(of: #"(?i)\b(?:ti scrivo per dirti che|volevo farti sapere che|con la presente ti comunico che)\s+"#,
                                                        with: "", options: .regularExpression)
         return rendered == selection ? nil : repair(rendered)

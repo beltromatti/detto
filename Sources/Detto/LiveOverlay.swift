@@ -20,8 +20,8 @@ struct LiveOverlay: View {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("A mani libere")
-                        .help("Premi di nuovo la scorciatoia per terminare")
+                        .accessibilityLabel(L10n.tr("live.handsFree"))
+                        .help(L10n.tr("live.handsFreeHint"))
                 }
                 Spacer(minLength: 4)
                 controls
@@ -34,7 +34,7 @@ struct LiveOverlay: View {
                     .truncationMode(.head)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 54, alignment: .topLeading)
-                    .accessibilityLabel("Bozza dal vivo")
+                    .accessibilityLabel(L10n.tr("live.draft"))
                     .accessibilityValue(live.text)
             }
         }
@@ -47,7 +47,7 @@ struct LiveOverlay: View {
     }
 
     private var compactWidth: CGFloat {
-        if case let .notice(message) = dictation.phase, message.count > 23 { return 254 }
+        if case let .notice(message) = dictation.phase, message.title.count > 23 { return 254 }
         return 202
     }
 
@@ -61,10 +61,10 @@ struct LiveOverlay: View {
     private var title: String {
         switch dictation.phase {
         case .idle: "Detto"
-        case .listening: expanded ? live.intent.title : (live.handsFree ? "A mani libere" : "In ascolto")
-        case .transcribing: expanded ? live.intent.title : "Trascrizione…"
-        case .refining: "Rifinitura…"
-        case let .notice(message): message == "Testo pronto · Copia" ? "Testo pronto" : message
+        case .listening: expanded ? live.intent.title : (live.handsFree ? L10n.tr("live.handsFree") : L10n.tr("live.listening"))
+        case .transcribing: expanded ? live.intent.title : L10n.tr("live.transcribing")
+        case .refining: L10n.tr("live.refining")
+        case let .notice(message): message.title
         }
     }
 
@@ -83,7 +83,7 @@ struct LiveOverlay: View {
         case .transcribing, .refining:
             ProgressView().controlSize(.small).frame(width: 23, height: 21).accessibilityHidden(true)
         case let .notice(message):
-            Image(systemName: message == "Inserito" || message == "Copiato" ? "checkmark.circle.fill" : "waveform")
+            Image(systemName: message == .inserted || message == .copied ? "checkmark.circle.fill" : "waveform")
                 .foregroundStyle(.teal).frame(width: 23).accessibilityHidden(true)
         case .idle: EmptyView()
         }
@@ -92,14 +92,14 @@ struct LiveOverlay: View {
     @ViewBuilder private var controls: some View {
         switch dictation.phase {
         case .listening:
-            Button("Termina", systemImage: "stop.fill") { dictation.toggleRecording() }
+            Button(L10n.tr("action.stop"), systemImage: "stop.fill") { dictation.toggleRecording() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .help("Termina e inserisci")
+                .help(L10n.tr("live.stopHint"))
         case .transcribing, .refining:
-            Button("Annulla", systemImage: "xmark") { dictation.cancel() }
+            Button(L10n.tr("action.cancel"), systemImage: "xmark") { dictation.cancel() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-        case .notice("Testo pronto · Copia"):
-            if let item = dictation.last { Button("Copia") { dictation.copy(item.text) }.buttonStyle(.borderless) }
+        case .notice(.readyToCopy):
+            if let item = dictation.last { Button(L10n.tr("action.copy")) { dictation.copy(item.text) }.buttonStyle(.borderless) }
         case .idle, .notice: EmptyView()
         }
     }

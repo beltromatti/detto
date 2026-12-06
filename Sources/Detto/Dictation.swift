@@ -15,8 +15,15 @@ final class LiveReadout: ObservableObject {
 @MainActor
 final class Dictation: ObservableObject {
     enum Phase: Equatable {
-        case idle, listening, transcribing, refining, notice(String)
+        case idle, listening, transcribing, refining, notice(Notice)
         var busy: Bool { self == .listening || self == .transcribing || self == .refining }
+    }
+
+    enum Notice: String, Equatable {
+        case protectedField, microphoneUnavailable, noSpeech, noWords, selectForRewrite
+        case rewriteUnavailable, enableRefinement, inserted, readyToCopy, failed, cancelled, copied
+
+        var title: String { L10n.tr("notice.\(rawValue)") }
     }
 
     private struct Recording {
@@ -115,7 +122,7 @@ final class Dictation: ObservableObject {
                 ready = true
                 if useLocalEditor { editor.warm() }
             } catch {
-                modelError = "Il modello non si è aperto. Riprova o reinstalla Detto dal disco immagine."
+                modelError = L10n.tr("error.modelLoad")
                 NSLog("Detto: model load failed: %@", error.localizedDescription)
             }
         }
@@ -163,11 +170,11 @@ final class Dictation: ObservableObject {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
         } catch {
-            loginError = "macOS richiede una verifica in Impostazioni di Sistema."
+            loginError = L10n.tr("settings.loginError")
         }
         refreshPermissions()
         if SMAppService.mainApp.status == .requiresApproval {
-            loginError = "Consenti Detto nelle Impostazioni degli elementi di login."
+            loginError = L10n.tr("settings.loginApproval")
             SMAppService.openSystemSettingsLoginItems()
         }
     }
@@ -212,7 +219,7 @@ final class Dictation: ObservableObject {
         }
         let front = NSWorkspace.shared.frontmostApplication
         guard !TextTarget.isSecure(nil) else {
-            notice("Campo protetto")
+            notice(.protectedField)
             return
         }
         if modelError != nil { preload() }
@@ -226,7 +233,7 @@ final class Dictation: ObservableObject {
             let target = front.map { TextTarget.location(for: $0) }
             guard !TextTarget.isSecure(target?.element) else {
                 _ = recorder.stop()
-                notice("Campo protetto")
+                notice(.protectedField)
                 return
             }
             let appID = target?.bundle ?? ""
@@ -260,7 +267,7 @@ final class Dictation: ObservableObject {
             }
         } catch {
             NSLog("Detto: recorder failed: %@", error.localizedDescription)
-            notice("Microfono non disponibile")
+            notice(.microphoneUnavailable)
         }
     }
 
@@ -340,11 +347,11 @@ final class Dictation: ObservableObject {
         guard audio.hasSpeech else {
             logger.debug("Audio rejected by speech threshold (samples: \(audio.samples.count), voiced: \(audio.voicedFrames))")
             hotkeys.captureEscape(false)
-            notice("Nessuna voce rilevata")
+            notice(.noSpeech)
             return
         }
         let bundle = recording.target?.bundle ?? ""
-        let app = recording.target?.name ?? "Dettatura"
+        let app = recording.target?.name ?? L10n.tr("nav.dictation")
         let id = UUID()
         pendingWork = id
         phase = .transcribing
@@ -360,12 +367,12 @@ final class Dictation: ObservableObject {
                 var text = finalDraft.fallback
                 if text.isEmpty {
                     endProcessing()
-                    notice("Nessuna parola riconosciuta")
+                    notice(.noWords)
                     return
                 }
                 if !finalDraft.canCompose {
                     endProcessing()
-                    notice("Seleziona il testo da riscrivere")
+                    notice(.selectForRewrite)
                     return
                 }
                 live.intent = finalDraft.intent
@@ -380,12 +387,12 @@ final class Dictation: ObservableObject {
                     } else if finalDraft.intent == .rewrite {
                         guard pendingWork == id else { return }
                         endProcessing()
-                        notice("Riscrittura non disponibile")
+                        notice(.rewriteUnavailable)
                         return
                     }
                 } else if finalDraft.intent == .rewrite {
                     endProcessing()
-                    notice("Attiva la rifinitura intelligente")
+                    notice(.enableRefinement)
                     return
                 }
                 guard pendingWork == id else { return }
@@ -410,15 +417,15 @@ final class Dictation: ObservableObject {
                 }
                 endProcessing()
                 switch delivery {
-                case .pasted: notice("Inserito", seconds: 0.9)
-                case .kept: notice("Testo pronto · Copia", seconds: 5)
+                case .pasted: notice(.inserted, seconds: 0.9)
+                case .kept: notice(.readyToCopy, seconds: 5)
                 }
                 if useLocalEditor { editor.warm() }
             } catch {
                 guard pendingWork == id else { return }
                 endProcessing()
                 NSLog("Detto: dictation failed: %@", error.localizedDescription)
-                notice("Trascrizione non riuscita")
+                notice(.failed)
             }
         }
     }
@@ -438,14 +445,14 @@ final class Dictation: ObservableObject {
         liveEditTask = nil
         processing?.cancel()
         endProcessing()
-        notice("Annullato", seconds: 0.8)
+        notice(.cancelled, seconds: 0.8)
     }
 
     func copy(_ text: String) {
-        if TextTarget.copy(text), !phase.busy { notice("Copiato", seconds: 0.9) }
+        if TextTarget.copy(text), !phase.busy { notice(.copied, seconds: 0.9) }
     }
 
-    private func notice(_ message: String, seconds: Double = 2.4) {
+    private func notice(_ message: Notice, seconds: Double = 2.4) {
         hideTask?.cancel()
         phase = .notice(message)
         hideTask = Task { [weak self] in

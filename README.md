@@ -17,13 +17,13 @@ Detto is a local dictation app for Apple silicon Macs. It shows a draft near the
 
 Hands-free recording stays open through pauses. The floating draft stays out of the way of the active editor. If the editor or selection changes, Detto keeps the result ready to copy.
 
-The **Contesto** panel keeps your writing preferences and project names, with optional settings for individual apps. Use **Dizionario** to add names or review spelling corrections. The current interface and voice commands are in Italian. The recognition model supports 25 languages.
+The **Contesto** panel keeps your writing preferences and project names, with optional settings for individual apps. Use **Dizionario** to add names or review spelling corrections. The interface is available in English and Italian. Detto uses the Mac’s preferred language and falls back to English when that language is unavailable. Speech recognition detects 25 languages automatically, independently of the interface. You can switch between supported languages without changing a setting.
 
-| Italian voice command | Result |
-| --- | --- |
-| “Detto, appunti…” | Organize your thoughts as notes |
-| “Scrivi un’email…” | Draft an email |
-| Select text, then say “Detto, riscrivi…” | Rewrite the selected text with Apple Intelligence |
+| English voice command | Italian voice command | Result |
+| --- | --- | --- |
+| “Detto, notes…” | “Detto, appunti…” | Organize your thoughts as notes |
+| “Draft an email…” | “Scrivi un’email…” | Draft an email |
+| Select text, then say “Detto, rewrite…” | Select text, then say “Detto, riscrivi…” | Rewrite the selected text with Apple Intelligence |
 
 ## Mac requirements
 
@@ -52,14 +52,19 @@ For distribution, both scripts accept a `DETTO_SIGNING_IDENTITY` environment var
 
 ## How the draft works
 
-Detto decodes overlapping audio windows while recording and runs a final recognition pass when you stop. The live draft can revise recent words as new audio arrives. The final pass trims quiet lead-in and tail audio while keeping pauses within the utterance. A local editorial pass can apply your app context and dictionary, format notes, draft messages or rewrite selected text. [Parakeet Ultra Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml) · [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels)
+Detto decodes overlapping audio windows while recording and runs a final recognition pass when you stop. The live draft can revise recent words as new audio arrives. Each window uses automatic recognition with no language hint. A clear pause gives Detto a fresh acoustic context when adjacent phrases are in different languages. The final pass trims quiet lead-in and tail audio while keeping pauses within the utterance. A local editorial pass can apply your app context and dictionary, format notes, draft messages or rewrite selected text. [Parakeet Ultra Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml) · [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels)
 
 The compact, non-activating panel and one-key start are informed by the public flows shown by Wispr Flow, Superwhisper, Typeless and Willow. Detto keeps a visible draft through the session so a spoken correction can be reviewed before insertion. [Wispr Flow](https://docs.wisprflow.ai/articles/1790396454-move-and-dock-the-flow-bar-on-desktop) · [Superwhisper](https://superwhisper.com/changelog) · [Typeless](https://www.typeless.com/help/release-notes/macos/voice-superpowers) · [Willow](https://help.willowvoice.com/en/articles/10876920-dictating-with-willow-voice)
+
+## Translate the interface
+
+Add a `Resources/<language>.lproj/Localizable.strings` file using the English keys. Optionally add an `InfoPlist.strings` file with the microphone permission message. The build picks up new localization directories automatically, and untranslated strings fall back to English. Run `python3 Scripts/check-localizations.py` to validate the tables. Interface translations do not affect speech recognition or spoken commands.
 
 ## Verify a build
 
 ```sh
 dist/Detto.app/Contents/MacOS/Detto --self-check
+dist/Detto.app/Contents/MacOS/Detto --locale-check
 dist/Detto.app/Contents/MacOS/Detto --compose-check
 dist/Detto.app/Contents/MacOS/Detto --live-check \
   dist/Detto.app/Contents/Resources/Models/parakeet-ultra-coreml sample.aiff

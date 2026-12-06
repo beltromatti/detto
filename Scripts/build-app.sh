@@ -11,11 +11,15 @@ trap 'rm -rf "$assembly"' EXIT
 if [[ ! -f "$models/parakeet-ultra-coreml/Encoder.mlmodelc/weights/weight.bin" ]]; then
     python3 "$root/Scripts/fetch-model.py" "$models"
 fi
+python3 "$root/Scripts/check-localizations.py"
 swift build --package-path "$root" -c release
 binary="$(swift build --package-path "$root" -c release --show-bin-path)/Detto"
 app="$assembly/Detto.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Models" "$assembly/Detto.iconset" "$destination"
 cp "$root/Scripts/Info.plist" "$app/Contents"
+for locale in "$root"/Resources/*.lproj; do
+    ditto "$locale" "$app/Contents/Resources/$(basename "$locale")"
+done
 install -m 755 "$binary" "$app/Contents/MacOS/Detto"
 swift "$root/Scripts/icon.swift" "$assembly/Detto.iconset"
 iconutil -c icns "$assembly/Detto.iconset" -o "$app/Contents/Resources/Detto.icns"

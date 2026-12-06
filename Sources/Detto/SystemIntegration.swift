@@ -9,9 +9,9 @@ enum Shortcut: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .function: "Fn 🌐"
-        case .controlOptionSpace: "⌃⌥ Spazio"
-        case .commandShiftSpace: "⌘⇧ Spazio"
-        case .controlShiftSpace: "⌃⇧ Spazio"
+        case .controlOptionSpace: L10n.tr("shortcut.controlOptionSpace")
+        case .commandShiftSpace: L10n.tr("shortcut.commandShiftSpace")
+        case .controlShiftSpace: L10n.tr("shortcut.controlShiftSpace")
         case .optionD: "⌥ D"
         case .f8: "F8"
         case .f9: "F9"
@@ -218,7 +218,7 @@ enum TextTarget {
         let element: AXUIElement?
         let selection: CFTypeRef?
         var bundle: String { app.bundleIdentifier ?? "" }
-        var name: String { app.localizedName ?? "App" }
+        var name: String { app.localizedName ?? L10n.tr("fallback.app") }
         var caret: CGRect? {
             guard let element, let selection, CFGetTypeID(selection) == AXValueGetTypeID() else { return nil }
             let selectedRange = selection as! AXValue
