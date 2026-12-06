@@ -2,6 +2,10 @@
 
 Detto is a local dictation app for Apple silicon Macs. It shows a draft near the cursor while you speak, then inserts the finished text into the editor where you started. Audio recognition runs with Parakeet Ultra on Core ML. On macOS 26 with Apple Intelligence enabled, Detto can also organize and refine the draft on-device.
 
+## Download
+
+[Download the latest notarized installer](https://github.com/beltromatti/detto/releases/latest). Open the DMG and drag Detto into Applications. Apple silicon and macOS 14 or later are required.
+
 ## Dictate
 
 | Shortcut or control | Action |
